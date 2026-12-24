@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Спасение друга — Telegram Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: var(--tg-theme-bg-color, #12141a);
+      --secondary-bg: var(--tg-theme-secondary-bg-color, #1c2029);
+      --text: var(--tg-theme-text-color, #f1f5f9);
+      --hint: var(--tg-theme-hint-color, #94a3b8);
+      --btn: var(--tg-theme-button-color, #3b82f6);
+      --btn-text: var(--tg-theme-button-text-color, #ffffff);
+      --danger: #ef4444;
+      --ok: #22c55e;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    body {
+      margin: 0;
+      padding: 12px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+
+    .screen {
+      width: 100%;
+      max-width: 440px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .card {
+      background: var(--secondary-bg);
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 20px;
+      text-align: center;
+    }
+
+    .legend {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin: 12px 0;
+      font-size: 14px;
+    }
+
+    .legend-item {
+      background: rgba(255, 255, 255, 0.05);
+      padding: 6px 10px;
+      border-radius: 8px;
+    }
+
+    .btn-primary {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 12px;
+      background: var(--btn);
+      color: var(--btn-text);
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-primary:active {
+      opacity: 0.85;
+    }
+
+    .hud {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      text-align: center;
+      font-size: 13px;
+    }
+
+    .hud-box {
+      background: var(--secondary-bg);
+      padding: 8px 4px;
+      border-radius: 10px;
+    }
+
+    .hud-label {
+      color: var(--hint);
+      font-size: 11px;
+    }
+
+    .hud-val {
+      font-weight: 700;
+      font-size: 14px;
+      margin-top: 2px;
+    }
+
+    .timer-warn {
+      color: var(--danger);
+    }
+
+    .board-wrap {
+      background: var(--secondary-bg);
+      border-radius: 14px;
+      padding: 8px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(13, 1fr);
+      gap: 2px;
+      width: 100%;
+    }
+
+    .cell {
+      aspect-ratio: 1 / 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(16px, 5vw, 22px);
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.03);
+      line-height: 1;
+    }
+
+    .cell.wall {
+      background: rgba(148, 163, 184, 0.14);
+    }
+
+    .cell.player {
+      background: rgba(59, 130, 246, 0.25);
+      box-shadow: inset 0 0 0 1.5px rgba(59, 130, 246, 0.7);
+    }
+
+    .cell.void {
+      background: transparent;
+    }
+
+    .log-box {
+      background: var(--secondary-bg);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+      min-height: 40px;
+      display: flex;
+      align-items: center;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(3, 64px);
+      grid-template-rows: repeat(2, 56px);
+      gap: 8px;
+      justify-content: center;
+      margin-top: 4px;
+    }
+
+    .dpad-btn {
+      border: none;
+      border-radius: 14px;
+      background: var(--secondary-bg);
+      color: var(--text);
+      font-size: 22px;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+    }
+
+    .dpad-btn:active {
+      background: var(--btn);
+      color: var(--btn-text);
+      transform: scale(0.96);
+    }
+
+    .up    { grid-column: 2; grid-row: 1; }
+    .left  { grid-column: 1; grid-row: 2; }
+    .down  { grid-column: 2; grid-row: 2; }
+    .right { grid-column: 3; grid-row: 2; }
+  </style>
+</head>
+<body>
+
+  <div id="prologue-screen" class="screen">
+    <div class="card">
+      <h1>Подземелье</h1>
+      <p style="text-align:center; line-height:1.45;">
+        Ваш друг пропал в этих подземельях, вам необходимо найти его.
+      </p>
+      <div class="legend">
+        <div class="legend-item">🤨 — ты</div>
+        <div class="legend-item">🧟‍♂️ — Goblin</div>
+        <div class="legend-item">🧌 — Orc</div>
+        <div class="legend-item">🧪 — зелье</div>
+        <div class="legend-item">🚪 — выход</div>
+        <div class="legend-item">🧱 — стена</div>
+      </div>
+      <p style="text-align:center; color: var(--hint); font-size: 13px;">
+        Лимит времени для спасения: <b>50 сек.</b> (4 уровня)
+      </p>
+      <button id="start-btn" class="btn-primary">Начать спасение</button>
+    </div>
+  </div>
+
+  <div id="game-screen" class="screen hidden">
+    <div class="hud">
+      <div class="hud-box">
+        <div class="hud-label">Уровень</div>
+        <div class="hud-val" id="hud-level">1/4</div>
+      </div>
+      <div class="hud-box">
+        <div class="hud-label">Время</div>
+        <div class="hud-val" id="hud-time">50.0s</div>
+      </div>
+      <div class="hud-box">
+        <div class="hud-label">HP / ATK</div>
+        <div class="hud-val" id="hud-stats">20/20 · 5</div>
+      </div>
+      <div class="hud-box">
+        <div class="hud-label">Враги</div>
+        <div class="hud-val" id="hud-enemies">2</div>
+      </div>
+    </div>
+
+    <div class="board-wrap" id="swipe-area">
+      <div class="board" id="board"></div>
+    </div>
+
+    <div class="log-box" id="log-box">Загрузка...</div>
+
+    <div class="controls">
+      <button class="dpad-btn up" data-dir="w">⬆️</button>
+      <button class="dpad-btn left" data-dir="a">⬅️</button>
+      <button class="dpad-btn down" data-dir="s">⬇️</button>
+      <button class="dpad-btn right" data-dir="d">➡️</button>
+    </div>
+  </div>
+
+  <div id="ending-screen" class="screen hidden">
+    <div class="card" style="text-align:center;">
+      <div id="ending-emoji" style="font-size: 48px; margin-bottom: 8px;">🎉</div>
+      <h1 id="ending-title">Итог</h1>
+      <p id="ending-text" style="line-height: 1.5;"></p>
+      <button id="restart-btn" class="btn-primary">Сыграть снова</button>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    const SPRITES = {
+      P: "🤨",
+      O: "🧌",
+      G: "🧟‍♂️",
+      "!": "🧪",
+      ">": "🚪",
+      "#": "🧱",
+      ".": "·"
+    };
+
+    const VIEW_W = 13;
+    const VIEW_H = 11;
+
+    let state = null;
+    let clientStartTs = 0;
+    let timerInterval = null;
+
+    const prologueScreen = document.getElementById("prologue-screen");
+    const gameScreen = document.getElementById("game-screen");
+    const endingScreen = document.getElementById("ending-screen");
+
+    function showScreen(screen) {
+      [prologueScreen, gameScreen, endingScreen].forEach(s => s.classList.add("hidden"));
+      screen.classList.remove("hidden");
+    }
+
+    function haptic(type = "light") {
+      try {
+        tg?.HapticFeedback?.impactOccurred(type);
+      } catch (_) {}
+    }
+
+    function renderBoard(data) {
+      const board = document.getElementById("board");
+      board.innerHTML = "";
+
+      const halfW = Math.floor(VIEW_W / 2);
+      const halfH = Math.floor(VIEW_H / 2);
+      const px = data.player.x;
+      const py = data.player.y;
+
+      const startX = Math.max(0, Math.min(data.width - VIEW_W, px - halfW));
+      const startY = Math.max(0, Math.min(data.height - VIEW_H, py - halfH));
+
+      for (let vy = 0; vy < VIEW_H; vy++) {
+        for (let vx = 0; vx < VIEW_W; vx++) {
+          const mx = startX + vx;
+          const my = startY + vy;
+          const cellDiv = document.createElement("div");
+          cellDiv.className = "cell";
+
+          if (my >= 0 && my < data.height && mx >= 0 && mx < data.width) {
+            const code = data.cells[my][mx];
+            cellDiv.textContent = SPRITES[code] ?? code;
+            if (code === "#") cellDiv.classList.add("wall");
+            if (code === "P") cellDiv.classList.add("player");
+          } else {
+            cellDiv.classList.add("void");
+          }
+          board.appendChild(cellDiv);
+        }
+      }
+    }
+
+    function updateHUD(data) {
+      document.getElementById("hud-level").textContent = `${data.level}/${data.total_levels}`;
+      document.getElementById("hud-stats").textContent =
+        `${data.player.hp}/${data.player.max_hp} · ${data.player.atk}`;
+      document.getElementById("hud-enemies").textContent = data.enemies_left;
+      document.getElementById("log-box").textContent = data.log;
+    }
+
+    function startLiveTimer() {
+      clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        if (!state || state.status !== "playing") return;
+        const elapsed = (performance.now() - clientStartTs) / 1000;
+        const rem = Math.max(0, state.time_limit - elapsed);
+        const el = document.getElementById("hud-time");
+        el.textContent = `${rem.toFixed(1)}s`;
+        if (rem <= 10) el.classList.add("timer-warn");
+        else el.classList.remove("timer-warn");
+      }, 100);
+    }
+
+    function applyState(newState) {
+      state = newState;
+
+      if (state.status !== "playing") {
+        clearInterval(timerInterval);
+        const won = state.status === "won";
+        document.getElementById("ending-emoji").textContent = won ? "🤝" : "💀";
+        document.getElementById("ending-title").textContent =
+          won ? "Друг спасён!" : "Поражение";
+        document.getElementById("ending-text").textContent = state.ending_text;
+        try {
+          tg?.HapticFeedback?.notificationOccurred(won ? "success" : "error");
+        } catch (_) {}
+        showScreen(endingScreen);
+        return;
+      }
+
+      updateHUD(state);
+      renderBoard(state);
+    }
+
+    const W=28,H=12,LEVELS=4,LIMIT=50;
+    const DIRS={w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]};
+    let g;
+    const same=(a,x,y)=>a.x===x&&a.y===y;
+    const enemyAt=(x,y)=>g.enemies.find(e=>e.hp>0&&same(e,x,y));
+    const isExit=(x,y)=>x===W-3&&y===H-3;
+
+    function loadLevel() {
+      const L=g.level;
+      g.grid=[...Array(H)].map((_,y)=>[...Array(W)].map((_,x)=>x===0||x===W-1||y===0||y===H-1?"#":"."));
+      for(let x=7;x<12;x++){g.grid[4][x]="#";g.grid[7][W-1-x]="#";}
+      if(L>=2)for(let y=2;y<5;y++)g.grid[y][18]="#";
+      if(L>=3)for(let y=7;y<10;y++)g.grid[y][9]="#";
+      g.player.x=2;g.player.y=2;
+      g.potions={"6,2":8+(L-1)*2,[(W-5)+",5"]:8+(L-1)*2};
+      const free=[];
+      for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++)
+        if(g.grid[y][x]==="."&&!g.potions[x+","+y]&&!isExit(x,y)&&Math.abs(x-2)+Math.abs(y-2)>=5)free.push([x,y]);
+      g.enemies=[];
+      for(let i=0;i<L*2;i++){
+        const [x,y]=free.splice(Math.floor(Math.random()*free.length),1)[0];
+        g.enemies.push(i<L?{name:"Goblin",x,y,hp:10+(L-1)*2,atk:3}:{name:"Orc",x,y,hp:14+(L-1)*3,atk:4});
+      }
+    }
+
+    function snapshot() {
+      const p=g.player;
+      const cells=g.grid.map((row,y)=>row.map((c,x)=>{
+        if(same(p,x,y))return "P";
+        const e=enemyAt(x,y);
+        if(e)return e.name==="Goblin"?"G":"O";
+        if(g.potions[x+","+y])return "!";
+        return isExit(x,y)?">":c;
+      }));
+      return {status:g.status,ending_text:g.ending,level:g.level,total_levels:LEVELS,
+        elapsed:(performance.now()-g.start)/1000,time_limit:LIMIT,
+        player:{...p,hp:Math.max(0,p.hp)},enemies_left:g.enemies.filter(e=>e.hp>0).length,
+        log:g.log,width:W,height:H,cells};
+    }
+
+    function finish(status,text) {
+      g.status=status;
+      g.ending=`${text} Время: ${((performance.now()-g.start)/1000).toFixed(1)} сек.`;
+    }
+
+    function step(dir) {
+      const p=g.player,[dx,dy]=DIRS[dir],nx=p.x+dx,ny=p.y+dy;
+      if(g.grid[ny][nx]==="#"){g.log="Стена.";return;}
+      const t=enemyAt(nx,ny);
+      if(t){
+        t.hp-=p.atk;
+        g.log=t.hp<=0?`${t.name} повержен!`:`Удар по ${t.name} на ${p.atk} (HP врага: ${t.hp}).`;
+      }else{
+        p.x=nx;p.y=ny;
+        if(isExit(nx,ny)){
+          if(g.level<LEVELS){
+            g.level++;p.max_hp+=10;p.hp=p.max_hp;p.atk++;loadLevel();
+            g.log=`Уровень ${g.level}/${LEVELS}! Макс. HP +10 (${p.max_hp}), ATK +1 (${p.atk}).`;
+          }else if((performance.now()-g.start)/1000<LIMIT)finish("won","Вы нашли друга, он жив!");
+          else finish("lost","Вы дошли до конца, но не успели — ваш друг погиб.");
+          return;
+        }
+        const k=nx+","+ny,heal=g.potions[k];
+        if(heal){delete g.potions[k];p.hp=Math.min(p.max_hp,p.hp+heal);g.log=`Выпил зелье (+${heal} HP).`;}
+        else g.log="Шаг.";
+      }
+      for(const e of g.enemies.filter(e=>e.hp>0)){
+        if(Math.abs(e.x-p.x)+Math.abs(e.y-p.y)===1){p.hp-=e.atk;g.log+=` | ${e.name} бьёт на ${e.atk}!`;continue;}
+        const c=Object.values(DIRS).map(([sx,sy])=>[e.x+sx,e.y+sy]).filter(([x,y])=>
+          g.grid[y][x]!=="#"&&!same(p,x,y)&&!isExit(x,y)&&!g.potions[x+","+y]&&!enemyAt(x,y));
+        if(!c.length)continue;
+        const dist=([x,y])=>Math.abs(x-p.x)+Math.abs(y-p.y);
+        c.sort((a,b)=>dist(a)-dist(b));
+        [e.x,e.y]=Math.random()<0.8?c[0]:c[Math.floor(Math.random()*c.length)];
+      }
+      if(p.hp<=0)finish("lost","Ты пал в подземелье.");
+    }
+
+    function startGame() {
+      g={status:"playing",ending:"",level:1,start:performance.now(),
+        player:{max_hp:20,hp:20,atk:5},log:"Уровень 1/4: дойди до 🚪."};
+      loadLevel();
+      clientStartTs=g.start;
+      showScreen(gameScreen);
+      applyState(snapshot());
+      startLiveTimer();
+    }
+
+    function sendMove(dir) {
+      if(!state||state.status!=="playing")return;
+      haptic("light");
+      step(dir);
+      applyState(snapshot());
+    }
+
+    document.getElementById("start-btn").addEventListener("click", startGame);
+    document.getElementById("restart-btn").addEventListener("click", startGame);
+
+    document.querySelectorAll(".dpad-btn").forEach(btn => {
+      btn.addEventListener("click", () => sendMove(btn.dataset.dir));
+    });
+
+    window.addEventListener("keydown", (e) => {
+      const map = {
+        KeyW: "w", ArrowUp: "w",
+        KeyS: "s", ArrowDown: "s",
+        KeyA: "a", ArrowLeft: "a",
+        KeyD: "d", ArrowRight: "d"
+      };
+      if (map[e.code]) {
+        e.preventDefault();
+        sendMove(map[e.code]);
+      }
+    });
+
+    let touchStartX = 0;
+    let touchStartY = 0;
+    const swipeArea = document.getElementById("swipe-area");
+
+    swipeArea.addEventListener("touchstart", (e) => {
+      const t = e.changedTouches[0];
+      touchStartX = t.clientX;
+      touchStartY = t.clientY;
+    }, { passive: true });
+
+    swipeArea.addEventListener("touchend", (e) => {
+      const t = e.changedTouches[0];
+      const dx = t.clientX - touchStartX;
+      const dy = t.clientY - touchStartY;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+      if (Math.abs(dx) > Math.abs(dy)) {
+        sendMove(dx > 0 ? "d" : "a");
+      } else {
+        sendMove(dy > 0 ? "s" : "w");
+      }
+    }, { passive: true });
+  </script>
+</body>
+</html>
